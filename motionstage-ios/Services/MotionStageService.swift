@@ -26,20 +26,17 @@ final class MotionStageService {
         // Capture device name on MainActor before hopping off
         let deviceName = UIDevice.current.name
 
-        // Run the blocking FFI calls on a detached task to avoid freezing the main thread.
-        // MotionStageClient.connect() calls runtime.block_on() internally for the QUIC handshake.
-        let result = await Task.detached(priority: .userInitiated) {
-            do {
-                let newClient = try MotionStageClient(
-                    deviceName: deviceName,
-                    outputAttributes: StandardAttributes.all
-                )
-                try newClient.connect(serverAddress: serverAddress, pairingToken: pairingToken)
-                return Result<MotionStageClient, Error>.success(newClient)
-            } catch {
-                return Result<MotionStageClient, Error>.failure(error)
-            }
-        }.value
+        let result: Result<MotionStageClient, Error>
+        do {
+            let newClient = try MotionStageClient(
+                deviceName: deviceName,
+                outputAttributes: StandardAttributes.all
+            )
+            try await newClient.connect(serverAddress: serverAddress, pairingToken: pairingToken)
+            result = .success(newClient)
+        } catch {
+            result = .failure(error)
+        }
 
         switch result {
         case .success(let newClient):
@@ -59,11 +56,13 @@ final class MotionStageService {
 
     func setMode(_ mode: RuntimeMode) {
         guard let client else { return }
-        do {
-            let active = try client.setMode(mode)
-            runtimeMode = active
-        } catch {
-            connectionState = .error(error.localizedDescription)
+        Task {
+            do {
+                let active = try await client.setMode(mode)
+                runtimeMode = active
+            } catch {
+                connectionState = .error(error.localizedDescription)
+            }
         }
     }
 
@@ -87,12 +86,14 @@ final class MotionStageService {
 
     func resetScene() {
         guard let client else { return }
-        do {
-            try client.setMode(.idle)
-            runtimeMode = .idle
-            try client.resetScene()
-        } catch {
-            connectionState = .error(error.localizedDescription)
+        Task {
+            do {
+                try await client.setMode(.idle)
+                runtimeMode = .idle
+                try await client.resetScene()
+            } catch {
+                connectionState = .error(error.localizedDescription)
+            }
         }
     }
 }

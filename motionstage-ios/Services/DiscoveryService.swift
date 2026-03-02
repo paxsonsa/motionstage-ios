@@ -50,23 +50,26 @@ final class DiscoveryService {
     }
 
     private func updateServers(from results: Set<NWBrowser.Result>) {
-        servers = results.compactMap { result in
-            guard case let .service(name, type, domain, interface) = result.endpoint else { return nil }
+        servers = results.compactMap { result -> DiscoveredServer? in
+            guard case let .service(name, serviceType, domain, _) = result.endpoint else { return nil }
 
-            let id: String
-            switch result.endpoint {
-            case let .service(n, t, d, _):
-                id = "\(n).\(t).\(d ?? "")"
-            default:
-                id = name
+            let id = "\(name).\(serviceType).\(domain ?? "")"
+
+            // Try to read the port from the mDNS TXT record (requires D1 on the server side).
+            // NWTXTRecord.dictionary returns [String: String?]; the outer optional is key presence,
+            // the inner optional is whether the value is a UTF-8 string (vs binary data).
+            var txtPort: UInt16 = 0
+            if case let .bonjour(txtRecord) = result.metadata,
+               let portStr = txtRecord.dictionary["port"] ?? nil,
+               let parsed = UInt16(portStr) {
+                txtPort = parsed
             }
 
-            // For now, store the endpoint info; port will be resolved when connecting
             return DiscoveredServer(
                 id: id,
                 name: name,
                 host: name,
-                port: 0 // Will be resolved later
+                port: txtPort
             )
         }
     }
@@ -80,8 +83,13 @@ final class DiscoveryService {
                 continue
             }
 
-            // For Bonjour services, we need to briefly probe the endpoint to resolve it
-            // This doesn't establish a full connection - just gets the resolved address
+            if server.port != 0 {
+                // Fast path: port is known from TXT record — resolve DNS only (2s timeout),
+                // then combine with the known port instead of extracting from the connection.
+                return await resolveEndpointWithKnownPort(result.endpoint, port: server.port)
+            }
+
+            // Slow path: probe the endpoint to extract both host and port (10s timeout).
             return await resolveEndpoint(result.endpoint)
         }
 
@@ -154,6 +162,71 @@ final class DiscoveryService {
                 }
             }
             
+            connection.start(queue: queue)
+        }
+    }
+
+    /// Fast resolution path: resolves the DNS host from a Bonjour endpoint and combines it
+    /// with a port that is already known (from the mDNS TXT record). Uses a 2s timeout.
+    private func resolveEndpointWithKnownPort(_ endpoint: NWEndpoint, port: UInt16) async -> String? {
+        await withCheckedContinuation { continuation in
+            let params = NWParameters.udp
+            params.includePeerToPeer = true
+
+            let connection = NWConnection(to: endpoint, using: params)
+
+            let queue = DispatchQueue(label: "com.motionstage.resolve-fast.\(UUID().uuidString)")
+            var hasResumed = false
+
+            let timeoutWorkItem = DispatchWorkItem {
+                guard !hasResumed else { return }
+                hasResumed = true
+                connection.cancel()
+                print("⚠️ Fast resolution timeout for \(endpoint)")
+                continuation.resume(returning: nil)
+            }
+            queue.asyncAfter(deadline: .now() + 2.0, execute: timeoutWorkItem)
+
+            connection.stateUpdateHandler = { state in
+                guard !hasResumed else { return }
+
+                switch state {
+                case .ready:
+                    hasResumed = true
+                    timeoutWorkItem.cancel()
+
+                    if let remoteEndpoint = connection.currentPath?.remoteEndpoint,
+                       case let .hostPort(host, _) = remoteEndpoint
+                    {
+                        let address = DiscoveryService.formatSocketAddress(host: "\(host)", port: "\(port)")
+                        print("✅ Fast resolved to: \(address)")
+                        connection.cancel()
+                        continuation.resume(returning: address)
+                    } else {
+                        print("❌ Fast resolution: no remote endpoint")
+                        connection.cancel()
+                        continuation.resume(returning: nil)
+                    }
+
+                case .failed(let error):
+                    hasResumed = true
+                    timeoutWorkItem.cancel()
+                    connection.cancel()
+                    print("❌ Fast resolution failed: \(error.localizedDescription)")
+                    continuation.resume(returning: nil)
+
+                case .cancelled:
+                    if !hasResumed {
+                        hasResumed = true
+                        timeoutWorkItem.cancel()
+                        continuation.resume(returning: nil)
+                    }
+
+                default:
+                    break
+                }
+            }
+
             connection.start(queue: queue)
         }
     }

@@ -9,6 +9,8 @@ final class MotionStageService {
     var runtimeMode: RuntimeMode = .idle
 
     private var client: MotionStageClient?
+    private var consecutiveSendFailures = 0
+    private static let maxConsecutiveSendFailures = 30
 
     var sessionID: String? {
         client?.sessionID
@@ -69,8 +71,12 @@ final class MotionStageService {
         guard client != nil else { return }
         do {
             try client?.sendMotionFrame(frame)
+            consecutiveSendFailures = 0
         } catch {
-            // Hot path — don't update state on transient send errors
+            consecutiveSendFailures += 1
+            if consecutiveSendFailures >= Self.maxConsecutiveSendFailures {
+                connectionState = .error("Send failed \(consecutiveSendFailures) consecutive times: \(error.localizedDescription)")
+            }
         }
     }
 

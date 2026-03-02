@@ -1,5 +1,4 @@
 import ARKit
-import ARKit
 import CoreMotion
 import Observation
 import simd
@@ -147,13 +146,10 @@ final class MotionTrackingService: @unchecked Sendable {
         // CoreMotion doesn't provide absolute position
         let position: SIMD3<Float> = .zero
 
-        // Approximate velocity from user acceleration (noisy)
-        let accel = motion.userAcceleration
-        let velocity = SIMD3<Float>(
-            Float(accel.x),
-            Float(accel.y),
-            Float(accel.z)
-        )
+        // CoreMotion provides no spatial velocity. userAcceleration is in g-units
+        // (acceleration, not velocity) and would require double integration with
+        // drift correction to be useful — not practical in this context.
+        let velocity: SIMD3<Float> = .zero
 
         let sample = MotionSample(
             position: position,

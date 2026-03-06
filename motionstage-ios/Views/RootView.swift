@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(MotionStageService.self) private var motionStageService
+    @Environment(VideoStreamingService.self) private var videoStreamingService
     @State private var showConnectionSheet = false
     @State private var showSettings = false
 
@@ -17,13 +18,18 @@ struct RootView: View {
                 showSettings: $showSettings
             )
         }
-        .background(Color.msBackground)
-        .ignoresSafeArea()
+        .background(Color.msBackground.ignoresSafeArea())
         .sheet(isPresented: $showConnectionSheet) {
             ConnectionSheet()
         }
         .fullScreenCover(isPresented: $showSettings) {
             SettingsView()
+        }
+        .onChange(of: motionStageService.isConnected) {
+            videoStreamingService.updateConnectionState(isConnected: motionStageService.isConnected)
+            if !motionStageService.isConnected {
+                videoStreamingService.stop()
+            }
         }
         .statusBarHidden()
     }

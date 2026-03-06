@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ConnectionSettingsView: View {
     @Environment(MotionStageService.self) private var motionStageService
+    @Environment(VideoStreamingService.self) private var videoStreamingService
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -24,6 +25,17 @@ struct ConnectionSettingsView: View {
             LabeledContent("Mode") {
                 Text(modeText)
                     .font(.msHUD)
+            }
+
+            LabeledContent("Video") {
+                Text(videoText)
+                    .font(.msHUD)
+            }
+
+            LabeledContent("Server Video") {
+                Text(serverVideoText)
+                    .font(.msHUD)
+                    .foregroundStyle(videoStreamingService.serverVideoAvailable ? .green : .secondary)
             }
 
             if motionStageService.isConnected {
@@ -54,11 +66,33 @@ struct ConnectionSettingsView: View {
     }
 
     private var modeText: String {
-        switch motionStageService.runtimeMode {
-        case .idle: "Idle"
-        case .live: "Live"
-        case .recording: "Recording"
-        case .playback: "Playback"
+        let mode = motionStageService.runtimeMode
+        if mode == .idle { return "Idle" }
+        if mode == .live { return "Live" }
+        if mode == .recording { return "Recording" }
+        if mode == .playback { return "Playback" }
+        return "Custom"
+    }
+
+    private var videoText: String {
+        switch videoStreamingService.state {
+        case .disabled: return "Disabled"
+        case .enabling: return "Enabling..."
+        case .enabled: return "Enabled"
+        case .error(let message): return "Error: \(message)"
         }
+    }
+
+    private var serverVideoText: String {
+        if !motionStageService.isConnected {
+            return "Unavailable"
+        }
+        if videoStreamingService.serverVideoAvailable {
+            return "Available"
+        }
+        if videoStreamingService.serverVideoDescriptorSet {
+            return "Configured (No Frames)"
+        }
+        return "Unavailable"
     }
 }

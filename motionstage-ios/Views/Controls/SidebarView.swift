@@ -27,6 +27,11 @@ struct SidebarView: View {
 
             Spacer().frame(height: 16)
 
+            // Video toggle
+            VideoButton()
+
+            Spacer().frame(height: 16)
+
             // Record button
             RecordButton()
 
@@ -34,6 +39,11 @@ struct SidebarView: View {
 
             // Reset button
             ResetButton()
+
+            Spacer().frame(height: 16)
+
+            // Set ARKit origin to current position
+            SetOriginButton()
 
             Spacer()
 
@@ -62,5 +72,44 @@ struct SidebarView: View {
         case .connected: .green
         case .error: .red
         }
+    }
+}
+
+private struct VideoButton: View {
+    @Environment(MotionStageService.self) private var motionStageService
+    @Environment(VideoStreamingService.self) private var videoStreamingService
+
+    private var isEnabled: Bool {
+        videoStreamingService.state.isEnabled
+    }
+
+    private var canToggle: Bool {
+        guard motionStageService.isConnected else { return false }
+        if isEnabled {
+            return true
+        }
+        return videoStreamingService.serverVideoAvailable
+    }
+
+    var body: some View {
+        Button {
+            videoStreamingService.toggle()
+        } label: {
+            Text("VIDEO")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(isEnabled ? .white : Color.msHUD)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(isEnabled ? Color.msLive : Color.clear)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4)
+                                .strokeBorder(isEnabled ? Color.msLive : Color.msHUD.opacity(0.4), lineWidth: 1)
+                        )
+                )
+        }
+        .disabled(!canToggle)
+        .opacity(canToggle ? 1 : 0.3)
     }
 }

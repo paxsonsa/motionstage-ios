@@ -4,13 +4,20 @@ import SwiftUI
 struct ViewportView: View {
     @Environment(MotionTrackingService.self) private var trackingService
     @Environment(MotionStageService.self) private var motionStageService
+    @Environment(VideoStreamingService.self) private var videoStreamingService
     var onConnectTapped: (() -> Void)?
 
     var body: some View {
         ZStack {
             Color.msBackground
 
-            MotionGridView(sample: trackingService.currentSample)
+            if videoStreamingService.state.isEnabled {
+                VideoRendererView()
+            }
+
+            if !videoStreamingService.state.isEnabled {
+                MotionGridView(sample: trackingService.currentSample)
+            }
 
             ReticleView(sample: trackingService.currentSample)
 

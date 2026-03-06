@@ -1,3 +1,5 @@
+import MotionStageClient
+
 enum StandardAttributes {
     static let motionPosition = "motion.position"
     static let motionRotation = "motion.rotation"
@@ -13,5 +15,14 @@ enum StandardAttributes {
         cameraFocalLength,
         cameraFocusDistance,
         cameraAperture,
+    ]
+
+    static let allKeys: [AttributeKey] = [
+        Attribute.Motion.position,
+        Attribute.Motion.rotation,
+        Attribute.Motion.velocity,
+        Attribute.Camera.focalLength,
+        Attribute.Camera.focusDistance,
+        Attribute.Camera.aperture,
     ]
 }

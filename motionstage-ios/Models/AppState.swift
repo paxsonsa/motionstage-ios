@@ -14,6 +14,5 @@ enum ConnectionState: Equatable, Sendable {
 
 enum TrackingMode: String, CaseIterable, Sendable {
     case arKit = "ARKit (6DOF)"
-    case coreMotion = "CoreMotion (3DOF)"
     case disabled = "Disabled"
 }

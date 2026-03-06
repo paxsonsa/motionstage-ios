@@ -38,7 +38,7 @@ struct MotionGridView: View {
     private func gridOffset(from sample: MotionSample?) -> CGPoint {
         guard let sample else { return .zero }
 
-        // Use position if available (ARKit), fall back to rotation tilt (CoreMotion)
+        // Use ARKit position when tracking; fall back to rotation tilt if near-zero
         let hasPosition = abs(sample.position.x) > 0.001
             || abs(sample.position.y) > 0.001
             || abs(sample.position.z) > 0.001
@@ -61,8 +61,8 @@ struct MotionGridView: View {
         // Increased parallax for depth: grid moves significantly more than reticle
         let tiltScale: CGFloat = 120  // Was 80, now 120 for more depth
         return CGPoint(
-            x: CGFloat(roll) * tiltScale,
-            y: CGFloat(-pitch) * tiltScale
+            x: -(CGFloat(roll) * tiltScale),
+            y: -(CGFloat(-pitch) * tiltScale)
         )
     }
 }

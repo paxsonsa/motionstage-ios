@@ -3,6 +3,20 @@ import QuartzCore
 import MotionStageClient
 import Observation
 
+enum PositionUnitPreset: String, CaseIterable, Sendable {
+    case centimeters = "Centimeters"
+    case meters = "Meters"
+    case millimeters = "Millimeters"
+
+    var multiplier: Float {
+        switch self {
+        case .centimeters: 100.0
+        case .meters: 1.0
+        case .millimeters: 1000.0
+        }
+    }
+}
+
 @Observable
 final class MotionPipeline {
     var isActive = false
@@ -18,6 +32,14 @@ final class MotionPipeline {
     var focalLength: Float = 50.0
     var focusDistance: Float = 1.0
     var aperture: Float = 2.8
+
+    // User-adjustable scale factor applied after the unit preset multiplier.
+    var positionScaleFactor: Float = 1.0
+    var positionUnitPreset: PositionUnitPreset = .meters
+
+    var positionScale: Float {
+        positionUnitPreset.multiplier * positionScaleFactor
+    }
 
     func configure(tracking: MotionTrackingService, motionStage: MotionStageService) {
         trackingService = tracking
@@ -55,10 +77,10 @@ final class MotionPipeline {
 
         guard let sample = trackingService.currentSample else { return }
 
-        let frame = MotionFrame(
-            position: sample.position,
+        let frame = CameraMotionFrame(
+            position: sample.position * positionScale,
             rotation: sample.rotation,
-            velocity: sample.velocity,
+            velocity: sample.velocity * positionScale,
             focalLength: focalLength,
             focusDistance: focusDistance,
             aperture: aperture,

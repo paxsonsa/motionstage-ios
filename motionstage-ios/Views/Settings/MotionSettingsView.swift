@@ -3,9 +3,11 @@ import SwiftUI
 
 struct MotionSettingsView: View {
     @Environment(MotionTrackingService.self) private var trackingService
+    @Environment(MotionPipeline.self) private var pipeline
 
     var body: some View {
         @Bindable var tracking = trackingService
+        @Bindable var pipe = pipeline
 
         VStack(alignment: .leading, spacing: 16) {
             Text("Motion Tracking")
@@ -25,6 +27,38 @@ struct MotionSettingsView: View {
             Button("Reset Origin") {
                 trackingService.resetOrigin()
             }
+
+            Divider()
+
+            Text("Position Scale")
+                .font(.subheadline)
+
+            Picker("Units", selection: $pipe.positionUnitPreset) {
+                ForEach(PositionUnitPreset.allCases, id: \.self) { preset in
+                    Text(preset.rawValue).tag(preset)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            HStack(spacing: 12) {
+                Text("Factor")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("1.0", value: $pipe.positionScaleFactor, format: .number.precision(.fractionLength(0...4)))
+                    .keyboardType(.decimalPad)
+                    .textFieldStyle(.roundedBorder)
+            }
+
+            LabeledContent("Effective Scale") {
+                Text(String(format: "%.3f×", pipeline.positionScale))
+                    .font(.msHUD)
+            }
+
+            Button("Reset Scale") {
+                pipeline.positionUnitPreset = .meters
+                pipeline.positionScaleFactor = 1.0
+            }
+            .font(.caption)
 
             if let sample = trackingService.currentSample {
                 GroupBox("Current Sample") {

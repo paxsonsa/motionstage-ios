@@ -36,11 +36,10 @@ struct ModeBorderView: View {
     }
 
     private var borderColor: Color {
-        switch mode {
-        case .idle: .clear
-        case .live: .msLive
-        case .recording: .msRecording
-        case .playback: .clear // TODO: Replace with color.
-        }
+        if mode == .idle { return .clear }
+        if mode == .live { return .msLive }
+        if mode == .recording { return .msRecording }
+        if mode == .playback { return .clear } // TODO: Replace with color.
+        return .clear
     }
 }

@@ -17,6 +17,9 @@ struct LiveButton: View {
                 pipeline.stop()
             } else {
                 trackingService.start()
+                // Re-zero at Live start to avoid inheriting stale AR orientation/position drift.
+                trackingService.resetOrigin()
+                pipeline.resetTimecode()
                 pipeline.start()
                 motionStageService.setMode(.live)
             }

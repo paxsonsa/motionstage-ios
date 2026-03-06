@@ -99,6 +99,7 @@ struct ConnectionSheet: View {
             if let address = await discoveryService.resolve(server) {
                 await motionStageService.connect(
                     serverAddress: address,
+                    fingerprint: server.certFingerprint,
                     pairingToken: pairingToken.isEmpty ? nil : pairingToken
                 )
             }

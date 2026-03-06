@@ -7,46 +7,38 @@ struct HUDOverlayView: View {
     @Environment(MotionPipeline.self) private var pipeline
 
     var body: some View {
-        VStack {
-            HStack(spacing: 16) {
-                // Tracking mode
-                hudLabel(trackingService.trackingMode.rawValue)
-
-                Spacer()
-
-                // Position
-                if let s = trackingService.currentSample {
-                    hudLabel(String(format: "POS  %.2f  %.2f  %.2f", s.position.x, s.position.y, s.position.z))
-                } else {
-                    hudLabel("POS  --  --  --")
+        ZStack {
+            VStack {
+                HStack(spacing: 16) {
+                    hudLabel(trackingService.trackingMode.rawValue)
+                    Spacer()
+                    if let sessionID = motionStageService.sessionID {
+                        hudLabel(String(sessionID.prefix(8)))
+                    }
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .safeAreaPadding(.top, 4)
 
                 Spacer()
-
-                // Timecode
-                timecodeView
-
-                Spacer()
-
-                // Velocity
-                if let s = trackingService.currentSample {
-                    let mag = sqrt(s.velocity.x * s.velocity.x + s.velocity.y * s.velocity.y + s.velocity.z * s.velocity.z)
-                    hudLabel(String(format: "VEL %.2f", mag))
-                } else {
-                    hudLabel("VEL --")
-                }
-
-                Spacer()
-
-                // Session
-                if let sessionID = motionStageService.sessionID {
-                    hudLabel(String(sessionID.prefix(8)))
-                }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
 
-            Spacer()
+            VStack {
+                timecodeView
+                    .padding(.top, 8)
+                    .safeAreaPadding(.top, 4)
+                Spacer()
+            }
+
+            VStack {
+                Spacer()
+                HStack {
+                    positionLabel
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+            }
         }
     }
 
@@ -72,6 +64,13 @@ struct HUDOverlayView: View {
         Text(text)
             .font(.msHUD)
             .foregroundStyle(Color.msHUD)
+    }
+
+    private var positionLabel: some View {
+        if let s = trackingService.currentSample {
+            return AnyView(hudLabel(String(format: "POS  %.2f  %.2f  %.2f", s.position.x, s.position.y, s.position.z)))
+        }
+        return AnyView(hudLabel("POS  --  --  --"))
     }
 
     private func formatTimecode(_ totalSeconds: Double) -> String {

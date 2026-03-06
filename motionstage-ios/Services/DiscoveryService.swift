@@ -1,6 +1,15 @@
 import Foundation
 import Network
 import Observation
+import OSLog
+@preconcurrency import Dispatch
+
+private enum DiscoveryLog {
+    nonisolated static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.motionstage.ios",
+        category: "DiscoveryService"
+    )
+}
 
 @Observable
 final class DiscoveryService {
@@ -11,6 +20,7 @@ final class DiscoveryService {
 
     func startBrowsing() {
         guard browser == nil else { return }
+        DiscoveryLog.logger.debug("Starting Bonjour browse for _motionstage._udp")
 
         let params = NWParameters()
         params.includePeerToPeer = true
@@ -25,8 +35,10 @@ final class DiscoveryService {
                 switch state {
                 case .ready:
                     self?.isSearching = true
+                    DiscoveryLog.logger.debug("Browse state ready")
                 case .failed, .cancelled:
                     self?.isSearching = false
+                    DiscoveryLog.logger.warning("Browse state changed to \(String(describing: state), privacy: .public)")
                 default:
                     break
                 }
@@ -44,6 +56,7 @@ final class DiscoveryService {
     }
 
     func stopBrowsing() {
+        DiscoveryLog.logger.debug("Stopping Bonjour browse")
         browser?.cancel()
         browser = nil
         isSearching = false
@@ -53,23 +66,27 @@ final class DiscoveryService {
         servers = results.compactMap { result -> DiscoveredServer? in
             guard case let .service(name, serviceType, domain, _) = result.endpoint else { return nil }
 
-            let id = "\(name).\(serviceType).\(domain ?? "")"
+            let id = "\(name).\(serviceType).\(domain)"
 
-            // Try to read the port from the mDNS TXT record (requires D1 on the server side).
+            // Try to read the port and cert fingerprint from the mDNS TXT record.
             // NWTXTRecord.dictionary returns [String: String?]; the outer optional is key presence,
             // the inner optional is whether the value is a UTF-8 string (vs binary data).
             var txtPort: UInt16 = 0
-            if case let .bonjour(txtRecord) = result.metadata,
-               let portStr = txtRecord.dictionary["port"] ?? nil,
-               let parsed = UInt16(portStr) {
-                txtPort = parsed
+            var certFingerprint: String? = nil
+            if case let .bonjour(txtRecord) = result.metadata {
+                if let portStr = txtRecord.dictionary["port"] ?? nil,
+                   let parsed = UInt16(portStr) {
+                    txtPort = parsed
+                }
+                certFingerprint = txtRecord.dictionary["cert_fp"] ?? nil
             }
 
             return DiscoveredServer(
                 id: id,
                 name: name,
                 host: name,
-                port: txtPort
+                port: txtPort,
+                certFingerprint: certFingerprint
             )
         }
     }
@@ -104,58 +121,50 @@ final class DiscoveryService {
             let connection = NWConnection(to: endpoint, using: params)
             
             let queue = DispatchQueue(label: "com.motionstage.resolve.\(UUID().uuidString)")
-            var hasResumed = false
+            let gate = ResolutionGate()
             
             // Timeout after 10 seconds - mDNS can be slow on busy networks
             let timeoutWorkItem = DispatchWorkItem {
-                guard !hasResumed else { return }
-                hasResumed = true
+                guard gate.tryResume() else { return }
                 connection.cancel()
-                print("⚠️ Resolution timeout for \(endpoint)")
+                DiscoveryLog.logger.warning("Resolution timeout endpoint=\(String(describing: endpoint), privacy: .public)")
                 continuation.resume(returning: nil)
             }
             queue.asyncAfter(deadline: .now() + 10.0, execute: timeoutWorkItem)
             
             connection.stateUpdateHandler = { state in
-                guard !hasResumed else { return }
-                
                 switch state {
                 case .preparing:
                     // DNS resolution is happening
-                    print("🔍 Resolving \(endpoint)...")
+                    DiscoveryLog.logger.debug("Resolving endpoint=\(String(describing: endpoint), privacy: .public)")
                     
                 case .ready:
-                    hasResumed = true
-                    timeoutWorkItem.cancel()
+                    guard gate.tryResume() else { return }
 
                     // Extract the resolved IP:port
                     if let remoteEndpoint = connection.currentPath?.remoteEndpoint,
                        case let .hostPort(host, port) = remoteEndpoint
                     {
                         let address = DiscoveryService.formatSocketAddress(host: "\(host)", port: "\(port)")
-                        print("✅ Resolved to: \(address)")
+                        DiscoveryLog.logger.debug("Resolved endpoint to address=\(address, privacy: .public)")
 
                         connection.cancel()
                         continuation.resume(returning: address)
                     } else {
-                        print("❌ No remote endpoint available")
+                        DiscoveryLog.logger.warning("Resolution ready but no remote endpoint available")
                         connection.cancel()
                         continuation.resume(returning: nil)
                     }
                     
                 case .failed(let error):
-                    hasResumed = true
-                    timeoutWorkItem.cancel()
+                    guard gate.tryResume() else { return }
                     connection.cancel()
-                    print("❌ Resolution failed: \(error.localizedDescription)")
+                    DiscoveryLog.logger.warning("Resolution failed error=\(error.localizedDescription, privacy: .public)")
                     continuation.resume(returning: nil)
                     
                 case .cancelled:
-                    if !hasResumed {
-                        hasResumed = true
-                        timeoutWorkItem.cancel()
-                        continuation.resume(returning: nil)
-                    }
+                    guard gate.tryResume() else { return }
+                    continuation.resume(returning: nil)
                     
                 default:
                     break
@@ -176,51 +185,45 @@ final class DiscoveryService {
             let connection = NWConnection(to: endpoint, using: params)
 
             let queue = DispatchQueue(label: "com.motionstage.resolve-fast.\(UUID().uuidString)")
-            var hasResumed = false
+            let gate = ResolutionGate()
 
             let timeoutWorkItem = DispatchWorkItem {
-                guard !hasResumed else { return }
-                hasResumed = true
+                guard gate.tryResume() else { return }
                 connection.cancel()
-                print("⚠️ Fast resolution timeout for \(endpoint)")
+                DiscoveryLog.logger.warning(
+                    "Fast resolution timeout endpoint=\(String(describing: endpoint), privacy: .public)"
+                )
                 continuation.resume(returning: nil)
             }
             queue.asyncAfter(deadline: .now() + 2.0, execute: timeoutWorkItem)
 
             connection.stateUpdateHandler = { state in
-                guard !hasResumed else { return }
-
                 switch state {
                 case .ready:
-                    hasResumed = true
-                    timeoutWorkItem.cancel()
+                    guard gate.tryResume() else { return }
 
                     if let remoteEndpoint = connection.currentPath?.remoteEndpoint,
                        case let .hostPort(host, _) = remoteEndpoint
                     {
                         let address = DiscoveryService.formatSocketAddress(host: "\(host)", port: "\(port)")
-                        print("✅ Fast resolved to: \(address)")
+                        DiscoveryLog.logger.debug("Fast resolved endpoint to address=\(address, privacy: .public)")
                         connection.cancel()
                         continuation.resume(returning: address)
                     } else {
-                        print("❌ Fast resolution: no remote endpoint")
+                        DiscoveryLog.logger.warning("Fast resolution ready but no remote endpoint")
                         connection.cancel()
                         continuation.resume(returning: nil)
                     }
 
                 case .failed(let error):
-                    hasResumed = true
-                    timeoutWorkItem.cancel()
+                    guard gate.tryResume() else { return }
                     connection.cancel()
-                    print("❌ Fast resolution failed: \(error.localizedDescription)")
+                    DiscoveryLog.logger.warning("Fast resolution failed error=\(error.localizedDescription, privacy: .public)")
                     continuation.resume(returning: nil)
 
                 case .cancelled:
-                    if !hasResumed {
-                        hasResumed = true
-                        timeoutWorkItem.cancel()
-                        continuation.resume(returning: nil)
-                    }
+                    guard gate.tryResume() else { return }
+                    continuation.resume(returning: nil)
 
                 default:
                     break
@@ -235,7 +238,7 @@ final class DiscoveryService {
     /// - Strips IPv6 zone/scope IDs (e.g. `fe80::1%en0` → `fe80::1`)
     /// - Wraps IPv6 addresses in brackets (`[fe80::1]:7788`)
     /// - Leaves IPv4 addresses unchanged (`192.168.1.10:7788`)
-    static func formatSocketAddress(host: String, port: String) -> String {
+    nonisolated static func formatSocketAddress(host: String, port: String) -> String {
         // Strip scope ID (e.g. "%en0") that Rust cannot handle
         let bareHost = host.components(separatedBy: "%").first ?? host
 
@@ -245,5 +248,21 @@ final class DiscoveryService {
         } else {
             return "\(bareHost):\(port)"
         }
+    }
+}
+
+private final class ResolutionGate: @unchecked Sendable {
+    private let lock = NSLock()
+    nonisolated(unsafe) private var resumed = false
+
+    nonisolated func tryResume() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+
+        if resumed {
+            return false
+        }
+        resumed = true
+        return true
     }
 }

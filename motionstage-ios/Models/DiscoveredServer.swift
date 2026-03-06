@@ -5,6 +5,7 @@ struct DiscoveredServer: Identifiable, Sendable {
     let name: String
     let host: String
     let port: UInt16
+    let certFingerprint: String?
 
     var address: String {
         "\(host):\(port)"

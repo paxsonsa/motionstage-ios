@@ -2,6 +2,8 @@ import Foundation
 import QuartzCore
 import MotionStageClient
 import Observation
+import OSLog
+import simd
 
 enum PositionUnitPreset: String, CaseIterable, Sendable {
     case centimeters = "Centimeters"
@@ -19,11 +21,18 @@ enum PositionUnitPreset: String, CaseIterable, Sendable {
 
 @Observable
 final class MotionPipeline {
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.motionstage.ios",
+        category: "MotionPipeline"
+    )
+
     var isActive = false
     var timecodeSeconds: Double = 0
 
     private var displayLink: CADisplayLink?
     private var recordingStartTime: Double = 0
+    private var frameCount: Int = 0
+    private var lastDiagLogTime: TimeInterval = 0
 
     private weak var trackingService: MotionTrackingService?
     private weak var motionStageService: MotionStageService?
@@ -86,6 +95,17 @@ final class MotionPipeline {
             aperture: aperture,
             fieldMask: .all
         )
+
+        frameCount += 1
+        let now = CACurrentMediaTime()
+        if now - lastDiagLogTime >= 1.0 {
+            lastDiagLogTime = now
+            Self.logger.info("""
+                Motion frame #\(self.frameCount) \
+                pos=(\(frame.position.x, format: .fixed(precision: 4)), \(frame.position.y, format: .fixed(precision: 4)), \(frame.position.z, format: .fixed(precision: 4))) \
+                rot_xyzw=(\(frame.rotation.imag.x, format: .fixed(precision: 4)), \(frame.rotation.imag.y, format: .fixed(precision: 4)), \(frame.rotation.imag.z, format: .fixed(precision: 4)), \(frame.rotation.real, format: .fixed(precision: 4)))
+                """)
+        }
 
         motionStageService.sendMotionFrame(frame)
     }

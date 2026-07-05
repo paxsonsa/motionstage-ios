@@ -7,14 +7,30 @@ struct SetOriginButton: View {
         Button {
             trackingService.resetOrigin()
         } label: {
-            Image(systemName: "scope")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(Color.msHUD)
-                .frame(width: 36, height: 36)
-                .background(
-                    RoundedRectangle(cornerRadius: 4)
-                        .strokeBorder(Color.msHUD.opacity(0.4), lineWidth: 1)
-                )
+            VStack(spacing: 3) {
+                Image(systemName: "scope")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Color.msHUD)
+                Text("ZERO")
+                    .font(.msControlLabel)
+                    .foregroundStyle(Color.msHUDDim)
+                    .tracking(0.5)
+            }
+            .frame(width: 44, height: 40)
+            .background(
+                RoundedRectangle(cornerRadius: 5)
+                    .strokeBorder(Color.msGridLine, lineWidth: 1)
+            )
         }
     }
 }
+
+#if DEBUG
+#Preview {
+    PreviewHarness {
+        SetOriginButton()
+            .padding(40)
+            .background(Color.msSurface)
+    }
+}
+#endif

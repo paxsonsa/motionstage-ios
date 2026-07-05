@@ -38,6 +38,13 @@ final class MotionStageService {
         // Capture device name on MainActor before hopping off
         let deviceName = UIDevice.current.name
 
+        // Persist a stable device identity so reconnecting resumes the same session
+        // instead of appearing as a new client. The FFI reads MOTIONSTAGE_DEVICE_ID.
+        setenv("MOTIONSTAGE_DEVICE_ID", Self.persistentDeviceID(), 1)
+
+        // Keep the screen awake while connected — ARKit/streaming shouldn't sleep.
+        UIApplication.shared.isIdleTimerDisabled = true
+
         let result: Result<MotionStageClient, Error>
         do {
             let newClient = try MotionStageClient(
@@ -78,7 +85,21 @@ final class MotionStageService {
         connectionState = .disconnected
         runtimeMode = .idle
         consecutiveSendFailures = 0
+        UIApplication.shared.isIdleTimerDisabled = false
         Self.logger.info("Disconnected")
+    }
+
+    /// A UUID persisted in UserDefaults so this device keeps a stable identity across
+    /// app launches and reconnects (resumes its server session instead of duplicating).
+    private static func persistentDeviceID() -> String {
+        let key = "MotionStageDeviceID"
+        let defaults = UserDefaults.standard
+        if let existing = defaults.string(forKey: key), !existing.isEmpty {
+            return existing
+        }
+        let id = UUID().uuidString.lowercased()
+        defaults.set(id, forKey: key)
+        return id
     }
 
     // MARK: - Video signaling bridge

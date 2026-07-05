@@ -21,6 +21,8 @@ final class MotionTrackingService: @unchecked Sendable {
     private var originInitialized = false
     private var lastCameraTransform: simd_float4x4?
     private var previousRotation: simd_quatf?
+    private var trackingFrameCount: Int = 0
+    private var lastTrackingDiagLogTime: TimeInterval = 0
 
     deinit {
         stop()
@@ -128,13 +130,7 @@ final class MotionTrackingService: @unchecked Sendable {
 
         let arkitRotation = simd_quatf(relativeTransform)
         let arkitToBlender = simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(1, 0, 0))
-        // Conjugate by Rz(180°) to reverse pitch and yaw directions while preserving
-        // roll.  In the server's delta pipeline the arkitToBlender factor cancels out,
-        // leaving the raw ARKit quaternion as the effective Blender delta; without this
-        // flip, pitch and yaw arrive inverted in the Blender camera's local frame.
-        let flipPitchYaw = simd_quatf(angle: .pi, axis: SIMD3<Float>(0, 0, 1))
-        let correctedRotation = flipPitchYaw * arkitRotation * flipPitchYaw.inverse
-        let mappedRotation = arkitToBlender * correctedRotation
+        let mappedRotation = arkitToBlender * arkitRotation
         var rotation = simd_quatf(vector: simd_normalize(mappedRotation.vector))
         if let previousRotation, simd_dot(previousRotation.vector, rotation.vector) < 0 {
             // q and -q represent the same orientation; enforce continuity to avoid visible flips.
@@ -160,6 +156,19 @@ final class MotionTrackingService: @unchecked Sendable {
             velocity: velocity,
             timestamp: now
         )
+
+        trackingFrameCount += 1
+        if now - lastTrackingDiagLogTime >= 1.0 {
+            lastTrackingDiagLogTime = now
+            let aq = arkitRotation
+            let mq = rotation
+            Self.logger.info("""
+                ARKit frame #\(self.trackingFrameCount) \
+                arkit_rot_xyzw=(\(aq.imag.x, format: .fixed(precision: 4)), \(aq.imag.y, format: .fixed(precision: 4)), \(aq.imag.z, format: .fixed(precision: 4)), \(aq.real, format: .fixed(precision: 4))) \
+                converted_rot_xyzw=(\(mq.imag.x, format: .fixed(precision: 4)), \(mq.imag.y, format: .fixed(precision: 4)), \(mq.imag.z, format: .fixed(precision: 4)), \(mq.real, format: .fixed(precision: 4))) \
+                pos=(\(position.x, format: .fixed(precision: 4)), \(position.y, format: .fixed(precision: 4)), \(position.z, format: .fixed(precision: 4)))
+                """)
+        }
 
         if Thread.isMainThread {
             currentSample = sample

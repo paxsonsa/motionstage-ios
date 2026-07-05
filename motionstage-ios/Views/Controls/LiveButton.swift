@@ -17,28 +17,61 @@ struct LiveButton: View {
                 pipeline.stop()
             } else {
                 trackingService.start()
-                // Re-zero at Live start to avoid inheriting stale AR orientation/position drift.
                 trackingService.resetOrigin()
                 pipeline.resetTimecode()
                 pipeline.start()
                 motionStageService.setMode(.live)
             }
         } label: {
-            Text("LIVE")
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .foregroundStyle(isLive ? .white : Color.msHUD)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(isLive ? Color.msLive : Color.clear)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4)
-                                .strokeBorder(isLive ? Color.msLive : Color.msHUD.opacity(0.4), lineWidth: 1)
-                        )
-                )
+            VStack(spacing: 3) {
+                Image(systemName: isLive ? "dot.radiowaves.left.and.right" : "wave.3.right")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(isLive ? .white : Color.msHUD)
+                Text("LIVE")
+                    .font(.msControlLabel)
+                    .foregroundStyle(isLive ? .white : Color.msHUDDim)
+                    .tracking(0.5)
+            }
+            .frame(width: 52, height: 42)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(isLive ? Color.msLive : Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(
+                                isLive ? Color.msLive : Color.msGridLine,
+                                lineWidth: isLive ? 0 : 1
+                            )
+                    )
+            )
+            .shadow(
+                color: isLive ? Color.msLive.opacity(0.3) : .clear,
+                radius: isLive ? 6 : 0
+            )
         }
         .disabled(!motionStageService.isConnected)
         .opacity(motionStageService.isConnected ? 1 : 0.3)
     }
 }
+
+// MARK: - Previews
+
+#if DEBUG
+
+#Preview("Ready") {
+    PreviewHarness(connection: .connected(sessionID: "preview")) {
+        LiveButton()
+            .padding(40)
+            .background(Color.msSurface)
+    }
+}
+
+#Preview("Live") {
+    PreviewHarness(connection: .connected(sessionID: "preview"), mode: .live) {
+        LiveButton()
+            .padding(40)
+            .background(Color.msSurface)
+    }
+}
+
+#endif

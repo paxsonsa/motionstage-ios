@@ -1,3 +1,4 @@
+import MotionStageClient
 import SwiftUI
 
 struct SidebarView: View {
@@ -7,73 +8,75 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Connection indicator
-            Button {
-                showConnectionSheet = true
-            } label: {
-                Circle()
-                    .fill(connectionColor)
-                    .frame(width: 12, height: 12)
-                    .padding(16)
+            // Primary controls
+            VStack(spacing: 14) {
+                VideoButton()
+                LiveButton()
             }
-            .padding(.top, 4)
-
-            Divider().background(Color.msGridLine)
+            .padding(.top, 10)
 
             Spacer()
 
-            // Live toggle
-            LiveButton()
-
-            Spacer().frame(height: 16)
-
-            // Video toggle
-            VideoButton()
-
-            Spacer().frame(height: 16)
-
-            // Record button
+            // Record — hero element (vertically centered)
             RecordButton()
 
-            Spacer().frame(height: 16)
-
-            // Reset button
-            ResetButton()
-
-            Spacer().frame(height: 16)
-
-            // Set ARKit origin to current position
-            SetOriginButton()
-
             Spacer()
 
-            Divider().background(Color.msGridLine)
+            // Utility controls
+            ResetButton()
+
+            separatorLine
+                .padding(.vertical, 7)
 
             // Settings
             Button {
                 showSettings = true
             } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 20))
-                    .foregroundStyle(Color.msHUD)
-                    .frame(width: 64, height: 48)
+                VStack(spacing: 3) {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Color.msHUD)
+                    Text("SET")
+                        .font(.msControlLabel)
+                        .foregroundStyle(Color.msHUDDim)
+                        .tracking(0.5)
+                }
+                .frame(width: 72, height: 48)
             }
             .padding(.bottom, 4)
         }
         .safeAreaPadding(.vertical)
-        .frame(width: 64)
-        .background(Color.msSurface)
+        .frame(width: 84)
+        .background(
+            ZStack {
+                Color.msSurface
+                modeTint
+            }
+            .ignoresSafeArea()
+        )
+        .animation(.easeOut(duration: 0.3), value: motionStageService.runtimeMode)
     }
 
-    private var connectionColor: Color {
-        switch motionStageService.connectionState {
-        case .disconnected: .gray
-        case .connecting: .yellow
-        case .connected: .green
-        case .error: .red
+    private var modeTint: some View {
+        let mode = motionStageService.runtimeMode
+        if mode == .live {
+            return Color.msLive.opacity(0.06)
+        } else if mode == .recording {
+            return Color.msRecording.opacity(0.08)
+        } else {
+            return Color.clear.opacity(0)
         }
     }
+
+    private var separatorLine: some View {
+        Rectangle()
+            .fill(Color.msGridLine.opacity(0.5))
+            .frame(height: 0.5)
+            .padding(.horizontal, 8)
+    }
 }
+
+// MARK: - Video Button
 
 private struct VideoButton: View {
     @Environment(MotionStageService.self) private var motionStageService
@@ -85,9 +88,7 @@ private struct VideoButton: View {
 
     private var canToggle: Bool {
         guard motionStageService.isConnected else { return false }
-        if isEnabled {
-            return true
-        }
+        if isEnabled { return true }
         return videoStreamingService.serverVideoAvailable
     }
 
@@ -95,21 +96,53 @@ private struct VideoButton: View {
         Button {
             videoStreamingService.toggle()
         } label: {
-            Text("VIDEO")
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                .foregroundStyle(isEnabled ? .white : Color.msHUD)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(isEnabled ? Color.msLive : Color.clear)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4)
-                                .strokeBorder(isEnabled ? Color.msLive : Color.msHUD.opacity(0.4), lineWidth: 1)
-                        )
-                )
+            VStack(spacing: 3) {
+                Image(systemName: isEnabled ? "video.fill" : "video")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(isEnabled ? .white : Color.msHUD)
+                Text("VIDEO")
+                    .font(.msControlLabel)
+                    .foregroundStyle(isEnabled ? .white : Color.msHUDDim)
+                    .tracking(0.5)
+            }
+            .frame(width: 52, height: 42)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(isEnabled ? Color.msLive : Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(
+                                isEnabled ? Color.msLive : Color.msGridLine,
+                                lineWidth: isEnabled ? 0 : 1
+                            )
+                    )
+            )
         }
         .disabled(!canToggle)
         .opacity(canToggle ? 1 : 0.3)
     }
 }
+
+// MARK: - Previews
+
+#if DEBUG
+
+#Preview("Connected") {
+    PreviewHarness(connection: .connected(sessionID: "preview")) {
+        SidebarView(showConnectionSheet: .constant(false), showSettings: .constant(false))
+    }
+}
+
+#Preview("Disconnected") {
+    PreviewHarness {
+        SidebarView(showConnectionSheet: .constant(false), showSettings: .constant(false))
+    }
+}
+
+#Preview("Recording") {
+    PreviewHarness(connection: .connected(sessionID: "preview"), mode: .recording) {
+        SidebarView(showConnectionSheet: .constant(false), showSettings: .constant(false))
+    }
+}
+
+#endif

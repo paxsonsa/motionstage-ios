@@ -12,6 +12,7 @@ struct SettingsView: View {
         case connection = "Connection"
         case motion = "Motion"
         case attributes = "Camera"
+        case mapping = "Mapping"
     }
 
     var body: some View {
@@ -84,6 +85,7 @@ struct SettingsView: View {
         case .connection: "antenna.radiowaves.left.and.right"
         case .motion: "move.3d"
         case .attributes: "camera.aperture"
+        case .mapping: "point.3.connected.trianglepath.dotted"
         }
     }
 
@@ -96,6 +98,8 @@ struct SettingsView: View {
                 MotionSettingsView()
             case .attributes:
                 AttributeSettingsView()
+            case .mapping:
+                MappingView()
             }
         }
         .frame(maxWidth: .infinity)

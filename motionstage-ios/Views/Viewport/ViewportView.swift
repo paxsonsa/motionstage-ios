@@ -20,6 +20,7 @@ struct ViewportView: View {
             // Video or grid
             if videoStreamingService.state.isEnabled {
                 VideoRendererView()
+                videoStatusOverlay
             } else {
                 MotionGridView_Metal(sample: trackingService.currentSample)
             }
@@ -44,6 +45,9 @@ struct ViewportView: View {
                 .allowsHitTesting(true)
             }
 
+            // Reconnecting indicator (driven by the SDK connection-event stream)
+            reconnectOverlay
+
             // Cinema HUD (top status bar + bottom info bar) — on top of everything
             HUDOverlayView(
                 activeLensParam: $activeLensParam,
@@ -59,6 +63,102 @@ struct ViewportView: View {
         .onChange(of: activeLensParam) { _, _ in
             isMarkingMode = false
         }
+    }
+
+    // MARK: - Reconnecting indicator
+
+    @ViewBuilder
+    private var reconnectOverlay: some View {
+        switch motionStageService.reconnect {
+        case .stable:
+            EmptyView()
+        case .reconnecting(let attempt):
+            reconnectBanner(
+                text: "RECONNECTING… (\(attempt))",
+                color: Color.msWarning,
+                showsSpinner: true
+            )
+        case .failed(let message):
+            reconnectBanner(
+                text: "RECONNECT FAILED — \(message)",
+                color: Color.msRecording,
+                showsSpinner: false
+            )
+        }
+    }
+
+    private func reconnectBanner(text: String, color: Color, showsSpinner: Bool) -> some View {
+        VStack {
+            Spacer().frame(height: 52)
+            HStack(spacing: 8) {
+                if showsSpinner {
+                    ProgressView().controlSize(.mini).tint(color)
+                } else {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(color)
+                }
+                Text(text)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(color)
+                    .tracking(1)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(
+                Capsule()
+                    .fill(Color.msSurface.opacity(0.95))
+                    .overlay(Capsule().strokeBorder(color.opacity(0.4), lineWidth: 0.5))
+            )
+            Spacer()
+        }
+        .allowsHitTesting(false)
+        .transition(.opacity)
+    }
+
+    // MARK: - Video status overlay
+
+    @ViewBuilder
+    private var videoStatusOverlay: some View {
+        switch videoStreamingService.state {
+        case .enabling:
+            videoStatusBadge(text: "NEGOTIATING VIDEO…", color: Color.msLive, showsSpinner: true)
+        case .error(let message):
+            videoStatusBadge(text: message, color: Color.msRecording, showsSpinner: false)
+        case .enabled:
+            if isVideoStalled {
+                videoStatusBadge(text: "WAITING FOR FRAMES…", color: Color.msWarning, showsSpinner: true)
+            }
+        case .disabled:
+            EmptyView()
+        }
+    }
+
+    /// Enabled but the server reports no recent frame (or none yet).
+    private var isVideoStalled: Bool {
+        guard let ageMs = videoStreamingService.serverVideoLastFrameAgeMs else { return true }
+        return ageMs > 2000
+    }
+
+    private func videoStatusBadge(text: String, color: Color, showsSpinner: Bool) -> some View {
+        VStack {
+            Spacer()
+            HStack(spacing: 8) {
+                if showsSpinner {
+                    ProgressView().controlSize(.mini).tint(color)
+                }
+                Text(text)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(color)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(
+                Capsule().fill(Color.black.opacity(0.55))
+            )
+            Spacer().frame(height: 60)
+        }
+        .allowsHitTesting(false)
     }
 
     private func lensRingOverlay(_ param: LensParameter) -> some View {

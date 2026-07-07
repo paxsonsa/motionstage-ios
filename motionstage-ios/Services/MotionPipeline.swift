@@ -19,6 +19,7 @@ enum PositionUnitPreset: String, CaseIterable, Sendable {
     }
 }
 
+@MainActor
 @Observable
 final class MotionPipeline {
     private static let logger = Logger(
@@ -111,7 +112,10 @@ final class MotionPipeline {
     }
 }
 
-// CADisplayLink requires an NSObject target
+// CADisplayLink requires an NSObject target. The link is added to the main
+// run loop, so the selector fires on the main thread — hence `@MainActor`, which
+// lets it call the main-actor-isolated `MotionPipeline.tick()` without a hop.
+@MainActor
 private final class DisplayLinkTarget: NSObject {
     weak var pipeline: MotionPipeline?
 

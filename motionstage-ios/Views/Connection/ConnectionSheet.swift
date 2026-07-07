@@ -7,6 +7,7 @@ struct ConnectionSheet: View {
 
     @State private var manualHost = ""
     @State private var manualPort = "4433"
+    @State private var manualFingerprint = ""
     @State private var pairingToken = ""
 
     var body: some View {
@@ -162,6 +163,7 @@ struct ConnectionSheet: View {
         VStack(spacing: 12) {
             inputField("Host", text: $manualHost, placeholder: "192.168.1.100")
             inputField("Port", text: $manualPort, placeholder: "4433", keyboard: .numberPad)
+            inputField("Cert Fingerprint", text: $manualFingerprint, placeholder: "Optional (SHA-256 hex)")
             inputField("Pairing Token", text: $pairingToken, placeholder: "Optional")
 
             Button {
@@ -231,9 +233,16 @@ struct ConnectionSheet: View {
         let host = manualHost
         let port = manualPort
         let token = pairingToken.isEmpty ? nil : pairingToken
+        let fingerprint = manualFingerprint
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let pinnedFingerprint = fingerprint.isEmpty ? nil : fingerprint
         Task {
             let address = DiscoveryService.formatSocketAddress(host: host, port: port)
-            await motionStageService.connect(serverAddress: address, pairingToken: token)
+            await motionStageService.connect(
+                serverAddress: address,
+                fingerprint: pinnedFingerprint,
+                pairingToken: token
+            )
         }
     }
 }

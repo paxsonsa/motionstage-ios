@@ -74,11 +74,12 @@ final class DiscoveryService {
             var txtPort: UInt16 = 0
             var certFingerprint: String? = nil
             if case let .bonjour(txtRecord) = result.metadata {
-                if let portStr = txtRecord.dictionary["port"] ?? nil,
-                   let parsed = UInt16(portStr) {
-                    txtPort = parsed
-                }
-                certFingerprint = txtRecord.dictionary["cert_fp"] ?? nil
+                let parsed = DiscoveryService.parseTXTRecord(
+                    port: txtRecord.dictionary["port"] ?? nil,
+                    certFingerprint: txtRecord.dictionary["cert_fp"] ?? nil
+                )
+                txtPort = parsed.port
+                certFingerprint = parsed.certFingerprint
             }
 
             return DiscoveredServer(
@@ -238,6 +239,18 @@ final class DiscoveryService {
     /// - Strips IPv6 zone/scope IDs (e.g. `fe80::1%en0` → `fe80::1`)
     /// - Wraps IPv6 addresses in brackets (`[fe80::1]:7788`)
     /// - Leaves IPv4 addresses unchanged (`192.168.1.10:7788`)
+    /// Pure parse of the mDNS TXT record fields into a port + optional cert
+    /// fingerprint. A non-numeric/absent port maps to 0 (unknown → resolve the
+    /// slow path); an empty fingerprint maps to `nil` (no pinning).
+    nonisolated static func parseTXTRecord(
+        port portValue: String?,
+        certFingerprint fingerprintValue: String?
+    ) -> (port: UInt16, certFingerprint: String?) {
+        let port = portValue.flatMap { UInt16($0) } ?? 0
+        let fingerprint = fingerprintValue.flatMap { $0.isEmpty ? nil : $0 }
+        return (port, fingerprint)
+    }
+
     nonisolated static func formatSocketAddress(host: String, port: String) -> String {
         // Strip scope ID (e.g. "%en0") that Rust cannot handle
         let bareHost = host.components(separatedBy: "%").first ?? host
